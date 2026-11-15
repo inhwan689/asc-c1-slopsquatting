@@ -9,12 +9,14 @@ ASC 개인 프로젝트. 코드 생성 LLM한테 한국어로 물어봤을 때 �
 - src/run_collect.py, notebooks/02_collect.ipynb: 모델 3개 × 200개 × 10회 수집. 끊겨도 이어서 돎
 - src/c1_core.py, src/extract_collect.py: 답변에서 pip/npm install, import 패키지 이름 추출
 - src/classify_packages.py: PyPI, npm 조회해서 정상/환각/표준 라이브러리/자리표시자 분류
+- src/analyze_round2.py: 원논문 정의 환각률, 언어/모델/태스크 통계 검정(태스크 단위 GEE), 국내 스택 정답 패키지 유무별 비교
 - tests/: 테스트. 루트에서 python tests/test_c1_core.py 처럼 하나씩 실행
 
 ## 실행
 - 수집: notebooks/02_collect.ipynb (Colab T4)
 - 추출: python src/extract_collect.py --collect results/02_collect --out results/03_extract
 - 분류: python src/classify_packages.py --dir results/03_extract
+- 분석: python src/analyze_round2.py --dir results/03_extract --out results/04_analysis (pandas, scipy, statsmodels 필요)
 
 ## 모델
 Qwen2.5-Coder-7B, DeepSeek-Coder-6.7B, EXAONE-3.5-7.8B (AWQ, vLLM 0.6.6.post1)
