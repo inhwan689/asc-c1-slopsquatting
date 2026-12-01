@@ -1,7 +1,11 @@
 import argparse, glob, json, os, re
 from concurrent.futures import ThreadPoolExecutor
 
+import numpy as np
 import pandas as pd
+from scipy import stats
+import statsmodels.api as sm
+import statsmodels.formula.api as smf
 
 from watch_registry import meta
 
@@ -26,6 +30,19 @@ def repeat_stats(rows):
     b = {"n_units": len(b0), "all_later_9": pct((b0.later == 9).sum(), len(b0)),
          "at_least_once_later": pct((b0.later >= 1).sum(), len(b0)), "never_later": pct((b0.later == 0).sum(), len(b0))}
     return u, a, b
+
+
+def kr_test(d, col):
+    t = pd.crosstab(d.kr, d[col]).reindex(index=[0, 1], columns=[0, 1], fill_value=0)
+    f = stats.fisher_exact(t.values)
+    g = smf.gee(f"{col} ~ kr", groups="task", data=d, family=sm.families.Binomial(),
+                cov_struct=sm.cov_struct.Exchangeable()).fit()
+    ci = np.exp(g.conf_int().loc["kr"]).tolist()
+    return {"kr": f"{t.loc[1, 1]}/{t.loc[1].sum()}", "generic": f"{t.loc[0, 1]}/{t.loc[0].sum()}",
+            "kr_pct": pct(t.loc[1, 1], t.loc[1].sum()), "generic_pct": pct(t.loc[0, 1], t.loc[0].sum()),
+            "fisher_or": round(float(f.statistic), 2), "fisher_p": round(float(f.pvalue), 3),
+            "gee_or": round(float(np.exp(g.params["kr"])), 2), "gee_ci": [round(x, 2) for x in ci],
+            "gee_p": round(float(g.pvalues["kr"]), 3), "n_tasks": int(d.task.nunique())}
 
 
 def classify_confusion(r):
@@ -60,6 +77,12 @@ def main():
     summary["repeat_paper_def"] = dict(zip(["A_any", "B_rep0"], repeat_stats(inst[inst.h_paper])[1:]))
     summary["repeat_by_model"] = {m: repeat_stats(sq[sq.model_s == m])[2] for m in ["Qwen", "DeepSeek", "EXAONE"]}
     summary["repeat_by_group"] = {g: repeat_stats(sq[sq.group == g])[2] for g in ["generic", "kr"]}
+    u["task"] = u.id.str.split("-").str[0]
+    u["kr"] = u.task.str.startswith("k").astype(int)
+    u["multi"] = (u.n_reps > 1).astype(int)
+    b0 = u[u.reps.map(lambda r: 0 in r)].copy()
+    b0["again"] = b0.reps.map(lambda r: len(r - {0}) >= 1).astype(int)
+    summary["repeat_test_kr_vs_generic"] = {"B_rep0": kr_test(b0, "again"), "A_any": kr_test(u, "multi")}
     u["model_s"] = u.model.map(model_s)
     u.drop(columns="reps").to_csv(os.path.join(OUT, "repeat_units.csv"), index=False, encoding="utf-8-sig")
 
